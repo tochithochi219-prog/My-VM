@@ -4,10 +4,16 @@ package com.myvm.core.importer
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.Executors
 
 class FirmwarePicker(
     private val activity: Activity
 ) {
+
+    private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     fun open() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -60,17 +66,27 @@ class FirmwarePicker(
                 Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
         } catch (_: SecurityException) {
-            // บางแอปเลือกไฟล์อาจไม่อนุญาตให้เก็บสิทธิ์ถาวร
+            // ใช้สิทธิ์ชั่วคราวที่ได้รับจากตัวเลือกไฟล์
         }
 
-        val result = FirmwareImporter.importFirmware(
-            activity,
-            uri
-        )
+        executor.execute {
+            val result = FirmwareImporter.importFirmware(
+                activity.applicationContext,
+                uri
+            )
 
-        onResult(result)
+            mainHandler.post {
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    onResult(result)
+                }
+            }
+        }
 
         return true
+    }
+
+    fun shutdown() {
+        executor.shutdown()
     }
 
     companion object {
