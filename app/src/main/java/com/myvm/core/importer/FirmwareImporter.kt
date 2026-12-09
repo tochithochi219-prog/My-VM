@@ -4,6 +4,8 @@ package com.myvm.core.importer
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.myvm.core.analyzer.ImageAnalysisResult
+import com.myvm.core.analyzer.ImageAnalyzer
 import java.io.IOException
 import java.util.zip.ZipInputStream
 
@@ -12,7 +14,8 @@ data class FirmwareImportResult(
     val analysis: FirmwareAnalysis?,
     val entryNames: List<String>,
     val success: Boolean,
-    val message: String
+    val message: String,
+    val imageAnalysis: ImageAnalysisResult? = null
 )
 
 object FirmwareImporter {
@@ -22,7 +25,6 @@ object FirmwareImporter {
         uri: Uri
     ): FirmwareImportResult {
 
-        val resolver = context.contentResolver
         val sourceName = getFileName(context, uri)
 
         return try {
@@ -34,12 +36,14 @@ object FirmwareImporter {
             )
 
             val entryNames = when (format) {
-                FirmwareFormat.ZIP -> readZipEntries(context, uri)
+                FirmwareFormat.ZIP ->
+                    readZipEntries(context, uri)
 
                 FirmwareFormat.IMG,
                 FirmwareFormat.PAYLOAD,
                 FirmwareFormat.GZIP,
-                FirmwareFormat.XZ -> listOf(sourceName)
+                FirmwareFormat.XZ ->
+                    listOf(sourceName)
 
                 else -> emptyList()
             }
@@ -50,12 +54,20 @@ object FirmwareImporter {
                 entryNames = entryNames
             )
 
+            val imageAnalysis =
+                if (format == FirmwareFormat.IMG) {
+                    analyzeImage(context, uri, sourceName)
+                } else {
+                    null
+                }
+
             FirmwareImportResult(
                 sourceName = sourceName,
                 analysis = analysis,
                 entryNames = entryNames,
                 success = true,
-                message = "นำเข้าไฟล์และตรวจสอบเบื้องต้นแล้ว"
+                message = "นำเข้าไฟล์และตรวจสอบเบื้องต้นแล้ว",
+                imageAnalysis = imageAnalysis
             )
 
         } catch (e: Exception) {
@@ -65,6 +77,27 @@ object FirmwareImporter {
                 entryNames = emptyList(),
                 success = false,
                 message = e.message ?: "ไม่สามารถอ่านไฟล์ได้"
+            )
+        }
+    }
+
+    private fun analyzeImage(
+        context: Context,
+        uri: Uri,
+        fileName: String
+    ): ImageAnalysisResult {
+
+        val fileSize = getFileSize(context, uri)
+
+        val input = context.contentResolver
+            .openInputStream(uri)
+            ?: throw IOException("เปิด IMG ไม่ได้")
+
+        return input.use {
+            ImageAnalyzer.analyze(
+                fileName = fileName,
+                fileSize = fileSize,
+                input = it
             )
         }
     }
@@ -90,13 +123,39 @@ object FirmwareImporter {
                 )
 
                 if (index >= 0) {
-                    name = cursor.getString(index)
-                        ?: name
+                    name = cursor.getString(index) ?: name
                 }
             }
         }
 
         return name
+    }
+
+    private fun getFileSize(
+        context: Context,
+        uri: Uri
+    ): Long {
+
+        context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.SIZE),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(
+                    OpenableColumns.SIZE
+                )
+
+                if (index >= 0 && !cursor.isNull(index)) {
+                    return cursor.getLong(index)
+                }
+            }
+        }
+
+        return -1L
     }
 
     private fun readHeader(
@@ -133,7 +192,6 @@ object FirmwareImporter {
                 var entry = zip.nextEntry
 
                 while (entry != null) {
-
                     if (!entry.isDirectory) {
                         entries.add(entry.name)
                     }
