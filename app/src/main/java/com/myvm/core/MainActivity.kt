@@ -40,7 +40,7 @@ class MainActivity : Activity() {
         }
 
         val importButton = Button(this).apply {
-            text = "Import Firmware"
+            text = "IMPORT FIRMWARE"
             textSize = 16f
             setOnClickListener {
                 picker.open()
@@ -81,11 +81,11 @@ class MainActivity : Activity() {
         layout.addView(resultText)
         layout.addView(deviceText)
 
-        val scrollView = ScrollView(this).apply {
-            addView(layout)
-        }
-
-        setContentView(scrollView)
+        setContentView(
+            ScrollView(this).apply {
+                addView(layout)
+            }
+        )
     }
 
     @Deprecated("Deprecated in Android API")
@@ -108,6 +108,7 @@ class MainActivity : Activity() {
     private fun showImportResult(result: FirmwareImportResult) {
 
         resultText.text = buildString {
+
             appendLine("FIRMWARE IMPORT RESULT")
             appendLine()
             appendLine("File: ${result.sourceName}")
@@ -118,11 +119,13 @@ class MainActivity : Activity() {
             val analysis = result.analysis
 
             if (analysis != null) {
-                appendLine("Format: ${analysis.format}")
+
+                appendLine("FORMAT: ${analysis.format}")
                 appendLine("Android system found: ${analysis.hasAndroidSystem}")
                 appendLine("Boot image found: ${analysis.hasBootImage}")
                 appendLine("Slots: ${analysis.detectedSlots}")
                 appendLine()
+
                 appendLine("PARTITIONS")
 
                 analysis.partitions.forEach {
@@ -130,10 +133,49 @@ class MainActivity : Activity() {
                 }
 
                 appendLine()
-                appendLine("WARNINGS")
+                appendLine("FIRMWARE WARNINGS")
 
                 analysis.warnings.forEach {
                     appendLine("• $it")
+                }
+            }
+
+            val image = result.imageAnalysis
+
+            if (image != null) {
+
+                appendLine()
+                appendLine("======================")
+                appendLine("ANDROID IMAGE ANALYSIS")
+                appendLine("======================")
+
+                appendLine("Image: ${image.fileName}")
+
+                appendLine(
+                    "Image size: ${
+                        if (image.fileSize >= 0) {
+                            "%.2f MB".format(
+                                image.fileSize / (1024.0 * 1024.0)
+                            )
+                        } else {
+                            "Unknown"
+                        }
+                    }"
+                )
+
+                appendLine("Image format: ${image.format}")
+                appendLine("Android Sparse: ${image.isSparse}")
+                appendLine("EXT4 Magic: ${image.hasExt4Magic}")
+
+                appendLine()
+                appendLine("IMAGE WARNINGS")
+
+                if (image.warnings.isEmpty()) {
+                    appendLine("No basic header warnings")
+                } else {
+                    image.warnings.forEach {
+                        appendLine("• $it")
+                    }
                 }
             }
         }
