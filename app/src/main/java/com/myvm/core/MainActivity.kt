@@ -16,6 +16,7 @@ class MainActivity : Activity() {
     private lateinit var picker: FirmwarePicker
     private lateinit var resultText: TextView
     private lateinit var deviceText: TextView
+    private lateinit var importButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,10 +40,15 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
 
-        val importButton = Button(this).apply {
+        importButton = Button(this).apply {
             text = "IMPORT FIRMWARE"
             textSize = 16f
+
             setOnClickListener {
+                isEnabled = false
+                text = "IMPORTING..."
+                resultText.text =
+                    "กำลังอ่านและตรวจสอบ Firmware กรุณารอสักครู่"
                 picker.open()
             }
         }
@@ -70,6 +76,7 @@ class MainActivity : Activity() {
             appendLine(report.cpuInfo)
             appendLine()
             appendLine("NOTES")
+
             report.notes.forEach {
                 appendLine("• $it")
             }
@@ -96,16 +103,24 @@ class MainActivity : Activity() {
     ) {
         super.onActivityResult(requestCode, resultCode, data)
 
-        picker.handleResult(
+        val handled = picker.handleResult(
             requestCode,
             resultCode,
             data
         ) { result ->
             showImportResult(result)
         }
+
+        if (handled && resultCode != RESULT_OK) {
+            importButton.isEnabled = true
+            importButton.text = "IMPORT FIRMWARE"
+        }
     }
 
     private fun showImportResult(result: FirmwareImportResult) {
+
+        importButton.isEnabled = true
+        importButton.text = "IMPORT FIRMWARE"
 
         resultText.text = buildString {
 
@@ -119,13 +134,11 @@ class MainActivity : Activity() {
             val analysis = result.analysis
 
             if (analysis != null) {
-
                 appendLine("FORMAT: ${analysis.format}")
                 appendLine("Android system found: ${analysis.hasAndroidSystem}")
                 appendLine("Boot image found: ${analysis.hasBootImage}")
                 appendLine("Slots: ${analysis.detectedSlots}")
                 appendLine()
-
                 appendLine("PARTITIONS")
 
                 analysis.partitions.forEach {
@@ -140,15 +153,22 @@ class MainActivity : Activity() {
                 }
             }
 
+            if (result.entryNames.isNotEmpty()) {
+                appendLine()
+                appendLine("FILES FOUND")
+
+                result.entryNames.forEach {
+                    appendLine("• $it")
+                }
+            }
+
             val image = result.imageAnalysis
 
             if (image != null) {
-
                 appendLine()
                 appendLine("======================")
                 appendLine("ANDROID IMAGE ANALYSIS")
                 appendLine("======================")
-
                 appendLine("Image: ${image.fileName}")
 
                 appendLine(
@@ -166,7 +186,6 @@ class MainActivity : Activity() {
                 appendLine("Image format: ${image.format}")
                 appendLine("Android Sparse: ${image.isSparse}")
                 appendLine("EXT4 Magic: ${image.hasExt4Magic}")
-
                 appendLine()
                 appendLine("IMAGE WARNINGS")
 
@@ -178,6 +197,17 @@ class MainActivity : Activity() {
                     }
                 }
             }
+
+            appendLine()
+            appendLine("======================")
+            appendLine("IMPORTANT")
+            appendLine("การตรวจพบ Partition ไม่ได้ยืนยันว่า Firmware สามารถ Boot ได้")
+            appendLine("ต้องตรวจสอบ Kernel, Vendor, Device Tree และความเข้ากันได้เพิ่มเติม")
         }
+    }
+
+    override fun onDestroy() {
+        picker.shutdown()
+        super.onDestroy()
     }
 }
